@@ -10,7 +10,7 @@ One card per page when printed (page breaks are marked with `---`). Cards cover 
   - **Logger**: fills one row of [metadata_template.csv](metadata_template.csv) per recording *at the moment of recording* (id, label, trial, placement, start time, notes, true count if any).
   - **Checker**: loads the file on the laptop right after each subject finishes and runs the quality checks (below).
   - **Analyst**: keeps building the pipeline on the first files that arrive; does not wait for all data.
-- **Naming**: `data/raw/<subject>/<label>_<trial>.zip`, subjects `s01`..`s05`, two-digit trials, hyphens inside labels (`stairs-up_01.zip`). The recording_id in the metadata is `<subject>/<label>_<trial>` (e.g. `s03/walk_02`), exactly what `hackkit.io.load_recordings` produces, so the two tables join on it.
+- **Naming**: `data/raw/<subject>/<label>_<trial>.zip`, subjects `s01`..`s05`, two-digit trials, hyphens inside labels (`stairs-up_01.zip`). The recording_id in the metadata is `<subject>/<label>_<trial>` (e.g. `s03/walk_02`), exactly what `hackkit.io.load_recordings` produces (`<subject>/<file stem>`), so the two tables join on it (or on `subject`, `label`, `trial`; `load_recordings` turns trial `02` into the integer 2, and pandas reads `02` from the CSV as 2 too).
 - **Same phyphox experiment, same settings on every phone.** Write each phone's model and the sampling rate (from the export's `meta/device.csv` or the time column) into the metadata.
 - **Consent**: ask each subject before recording, write `yes` in the `consent` column. Use subject codes, never names, in files and notebooks. Anyone with a medical or accessibility constraint skips the physical part and takes operator/logger/checker roles (the announcement asks such students to contact the instructors in advance).
 - **Quality checks (Checker, before the subject moves on)**
@@ -49,7 +49,7 @@ Steps
 | Placement | Front right trouser pocket as in Card A (or held flat against the chest with both hands for upper-body moves; pick one and keep it) |
 | Labels | `squat`, `jumping-jack`, `lunge`, `arm-circle`, `rest` |
 | Per subject | 2 sets per exercise; each set 8-12 reps at the subject's own pace, varying the count between sets (e.g. 8 and 12) so a counter cannot just memorise "10" |
-| Ground truth | Logger counts reps aloud and writes the **true count** in `notes` as `reps=11` |
+| Ground truth | Logger counts reps aloud and writes the **true count** in the `true_count` column (e.g. `11`) |
 
 Steps
 1. Brief the subject on the exercise form; skip any exercise they are not comfortable with (note it).
@@ -99,9 +99,11 @@ Steps
 
 ## Timing check (all cards)
 
+Aligned with the [playbook time plan](../docs/playbook.md#time-plan).
+
 | Minute | Target |
 |---|---|
-| 0-10 | Understand challenge, pick card, assign roles, set up phones |
-| 10-20 | Pilot: one subject, one trial per label; Checker validates; Analyst loads it with `hackkit.io` |
-| 20-50 | Full collection, two phones in parallel; Analyst builds windowing + features on arriving files |
-| by 50 | Collection closed. Late recordings go into a separate "extra" folder, used only if documented |
+| 0-10 | Understand challenge, pick card |
+| 10-25 | Plan (validation scheme first), assign roles, set up phones; pilot: one subject, one trial per label; Checker validates; Analyst loads it with `hackkit.io` |
+| 25-55 | Full collection, two phones in parallel; Analyst builds windowing + features on arriving files |
+| by 60 | Collection closed and all data loaded into one DataFrame. Late recordings go into a separate "extra" folder, used only if documented |

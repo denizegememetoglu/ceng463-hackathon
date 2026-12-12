@@ -67,16 +67,16 @@ The first and last seconds contain pressing the button, putting the phone in the
 Different phones sample at different, irregular rates. Interpolating onto a uniform [50 Hz] grid makes windows contain the same number of samples and makes frequency features comparable across phones.
 
 **C3. What does Nyquist mean for your choice of rate?**
-A signal sampled at fs can represent frequencies only up to fs/2. Human movement has most energy below about 20 Hz, so 50 Hz (Nyquist 25 Hz) keeps the relevant content. Before downsampling we low-pass filter so higher frequencies do not alias into the band we keep.
+A signal sampled at fs can represent frequencies only up to fs/2 (the Nyquist frequency). Voluntary human movement has most of its energy below about 15-20 Hz, so 50 Hz (Nyquist 25 Hz) keeps the relevant content. Content above 25 Hz in the native 100-500 Hz signal would alias, that is, fold back into the 0-25 Hz band. Our loader (`hackkit.io.load_recordings`) prevents this by default: a sensor whose median native rate is above 1.2 × 50 Hz is first interpolated onto a uniform grid at its own rate, low-passed with a zero-phase 4th-order Butterworth filter at 0.4 × 50 = 20 Hz, and only then interpolated onto the 50 Hz grid; sensors already close to 50 Hz are only interpolated. In our smoke test a 40 Hz tone sampled at 200 Hz leaves a 10 Hz alias of amplitude 1.0 without the filter and 0.002 with it, while a 5 Hz tone passes unchanged. (`antialias_filter=False` switches it off.)
 
 **C4. Why this filter?**
-A [4th-order Butterworth low-pass at 20 Hz] removes high-frequency noise while keeping movement frequencies; Butterworth has a flat passband. We applied it with `filtfilt` (forward and backward), which gives zero phase shift, within each recording only.
+A [4th-order Butterworth low-pass at 20 Hz] removes high-frequency noise while keeping movement frequencies; Butterworth has a maximally flat passband (no ripple). We applied it forward and backward (`hackkit.signal.butter_filter` uses `scipy.signal.sosfiltfilt`, a numerically stabler form of `filtfilt`), which gives zero phase shift and doubles the effective order, within each recording only.
 
 **C5. Is `filtfilt` a leakage problem?**
 It uses samples on both sides of each point, so it is not causal; that is fine for offline analysis within one recording because recordings never cross train and test. For a real-time system we would use a causal filter (`lfilter`) and evaluate with it.
 
 **C6. Why this window length?**
-[2 s] covers at least one or two cycles of the slowest periodic activity ([walking ≈ 1-2 steps per second]) while giving enough windows per recording. Banos et al. (2014) found short windows of about 1-2 s sufficient for many activities; longer windows add latency and reduce the number of samples. [If tested: we compared 1, 2, 4 s under the same CV and 2 s was best within noise.]
+[2.56 s, the hackkit default] covers about two gait cycles of the slowest periodic activity (walking cadence is roughly 1.6-2 steps per second, and one gait cycle is two steps, about 1-1.2 s) while giving enough windows per recording. Banos et al. (2014) found short windows of about 1-2 s sufficient for many activities; longer windows add latency and reduce the number of samples. [If tested: we compared 1, 2, 4 s under the same CV and 2 s was best within noise.]
 
 **C7. Why this overlap?**
 [50%] overlap doubles the number of windows and reduces the chance of cutting every movement at a bad position. It also makes neighbouring windows highly correlated, which is harmless only if they stay on the same side of every split.
@@ -88,7 +88,7 @@ Every window carries its recording and subject ID, and CV splits by subject (`Gr
 Yes, with `StandardScaler` inside the `Pipeline`, so in each fold it is fitted on the training windows only. Scaling matters for [logistic regression / SVM / kNN]; tree models do not need it.
 
 **C10. How did you handle missing values?**
-phyphox pads shorter sensor columns with NaN; we dropped those rows per sensor before resampling. Any remaining missing feature values are imputed by `SimpleImputer(strategy="median")` inside the pipeline.
+phyphox pads shorter columns of a data set with the text `NaN`. The loader drops rows without a time stamp and skips NaN values column by column when it interpolates onto the uniform grid; sparse sensors that only report changes (light, proximity, GPS below 1 Hz) are held at their last value, and empty tables are skipped with a warning. Any remaining missing feature values are imputed by `SimpleImputer(strategy="median")`, the first step of every hackkit pipeline, so the median is learned on the training folds only.
 
 **C11. How did you handle outliers?**
 We inspected plots and found [spikes from phone knocks]. We did not delete windows by label-dependent rules; robust features (median, IQR) and tree models limit their effect. Deletions, if any, followed a rule fixed in advance and are reported.
@@ -105,7 +105,7 @@ Magnitude = √(x² + y² + z²). It does not depend on how the phone is rotated
 We fixed the orientation in the protocol and added orientation-invariant magnitude features. With more time we would test robustness by evaluating on recordings with a different orientation, or project onto the gravity direction (vertical vs horizontal components).
 
 **D4. Why frequency-domain features?**
-Periodic activities (walking, running, jumping) differ in rhythm, which shows as a dominant frequency and band energy in the spectrum. These features are invariant to time shifts within the window.
+Periodic activities (walking, running, jumping) differ in rhythm, which shows as a dominant frequency and band energy in the spectrum. The magnitude spectrum hardly depends on where in the window a step happens to fall, whereas time-domain features such as the position of the maximum do.
 
 **D5. Did you do feature selection? Was it leak-free?**
 [No, all ~N features are used; with N small relative to samples and regularised/tree models this is fine.] If we selected, it was `SelectKBest` or `SelectFromModel` inside the pipeline, so selection was redone in every training fold.
@@ -119,7 +119,7 @@ With [5] subjects and a 3-hour limit, a CNN/LSTM would likely overfit and is har
 ## E. Methodological soundness: models
 
 **E1. What is your baseline and why?**
-`DummyClassifier(strategy="most_frequent")` [and `"stratified"`], evaluated with the same CV and metric. It shows the score achievable without learning anything, so any claim of improvement is relative to it. For balanced k classes its macro-F1 is low, accuracy about 1/k.
+`DummyClassifier(strategy="most_frequent")` [and `"stratified"`], evaluated with the same CV and metric. It shows the score achievable without learning anything, so any claim of improvement is relative to it. For k balanced classes the majority baseline has accuracy 1/k and macro-F1 2/(k(k+1)) (the one predicted class has precision 1/k and recall 1, the others score 0): for k = 5 that is 0.20 accuracy and 0.067 macro-F1.
 
 **E2. Why did you choose [random forest]?**
 It handles non-linear interactions between features, needs no scaling, is robust to outliers and irrelevant features, and works well on small tabular feature sets. It was [the best under group-wise CV], and the gap to [logistic regression] was [larger / not larger] than the fold-to-fold spread.
@@ -143,7 +143,7 @@ It predicts the majority label of the k nearest training windows. It needs scali
 All models used the same features, the same CV object with the same folds and seed, the same metric, and [the same tuning budget: a randomized search of 20 candidates each / defaults for all]. We report mean ± std over identical folds.
 
 **E9. How did you tune hyperparameters?**
-[RandomizedSearchCV with an inner GroupKFold] on the training folds only, optimising macro-F1. The tuned model was evaluated in the outer loop (nested CV), because the best inner score is optimistically biased.
+[A small grid search with an inner group-wise CV (`hackkit.evaluate.nested_cv`: `GridSearchCV` with `StratifiedGroupKFold`, 3 inner folds, grids from `hackkit.models.get_param_grids`)] on the training folds only, optimising macro-F1. The tuned model was evaluated in the outer loop (nested CV), because the best inner score is optimistically biased.
 
 **E10. When did you stop tuning?**
 When improvements became smaller than the standard deviation across folds, or at our fixed time box. Further tuning would mostly fit noise in [5] folds.
@@ -160,7 +160,7 @@ When improvements became smaller than the standard deviation across folds, or at
 Windows from one person share that person's movement style, and windows from one recording overlap. Random splits would test on near-copies of training data and measure memorisation. Splitting by subject measures generalisation to new people, which is the realistic use case.
 
 **F2. Why LeaveOneGroupOut rather than GroupKFold (or the reverse)?**
-With [5] subjects, LOSO gives five folds, each testing on one unseen person, and per-subject scores we can inspect. GroupKFold with fewer folds is equivalent here; with many subjects it is cheaper. Either way no subject is in both train and test.
+With [5] subjects, LOSO gives five folds, each testing on one unseen person, and per-subject scores we can inspect. `GroupKFold(n_splits=5)` on 5 subjects produces the same folds; with many subjects, GroupKFold with fewer folds is cheaper and each test fold holds several people. hackkit's default is `StratifiedGroupKFold`, which also tries to keep the class proportions similar in every fold, and falls back to LOSO when there are fewer subjects than folds. Either way no subject is in both train and test.
 
 **F3. Why not a simple train/test split?**
 With so few subjects, one split's score depends heavily on which person ends up in test. CV uses every subject once as test and gives a spread, which is a more reliable estimate.
@@ -198,7 +198,7 @@ Macro: plain mean over classes. Weighted: mean weighted by class support, domina
 [Walking and stairs are confused; sitting and standing are confused.] Physically, [stairs and walking have similar rhythm; sit and stand are both static and differ only by thigh orientation]. This suggests [barometer or gravity-direction features] as improvements.
 
 **G5. Is your improvement over the baseline meaningful?**
-The model's macro-F1 is [0.85 ± 0.06] vs [0.10] for the Dummy on the same folds, and it is better in every fold, so the gain is far beyond the fold spread. A permutation test (`permutation_test_score`) can confirm it is above chance.
+The model's macro-F1 is [0.85 ± 0.06] vs [0.07] for the Dummy on the same folds, and it is better in every fold, so the gain is far beyond the fold spread. A permutation test (`permutation_test_score`) can confirm it is above chance.
 
 **G6. Is the difference between your two best models meaningful?**
 [RF 0.85 ± 0.06 vs HGB 0.84 ± 0.07]: the difference is smaller than the fold-to-fold spread, so we do not claim one is better. We chose [RF] for [simplicity and speed]. With only [5] paired fold scores a statistical test has little power, and fold scores are not independent.
@@ -288,7 +288,7 @@ For [boilerplate loading/plotting code, explaining an error, a leakage review of
 No. We shared column names, shapes and code, never names or raw recordings tied to identities.
 
 **J5. Summarise your result in two sentences.**
-Using phone [accelerometer] data from [5] subjects, our [random forest] on [2 s] window features recognises [k] activities for unseen subjects with macro-F1 [0.85 ± 0.06], versus [0.10] for a majority baseline. The main remaining confusion is [walk vs stairs], and results are limited to one phone placement and a small, homogeneous group.
+Using phone [accelerometer] data from [5] subjects, our [random forest] on [2 s] window features recognises [k] activities for unseen subjects with macro-F1 [0.85 ± 0.06], versus [0.07] for a majority baseline. The main remaining confusion is [walk vs stairs], and results are limited to one phone placement and a small, homogeneous group.
 
 **J6. Which figure best supports your conclusion?**
 [The per-fold comparison of baseline vs models with error bars, and the normalised confusion matrix.] Together they show the gain is consistent across subjects and where the model still fails.
@@ -317,7 +317,7 @@ Inside the pipeline, so it is fitted on each training fold. Fitting PCA on all d
 MAE is in the target's unit and robust to outliers. MAPE explodes near zero targets and penalises over- and under-prediction asymmetrically. We report RMSE too, which penalises large errors more.
 
 **K8. How do you know your regression model is better than trivial?**
-We compare with `DummyRegressor(strategy="mean")`, whose R² is about 0 on test folds; our model's R² is [0.7], with residual plots showing no strong pattern (`PredictionErrorDisplay`).
+We compare with `DummyRegressor(strategy="mean")` on the same folds and the same metric (MAE). Its R² is about 0, usually slightly negative, because the training mean differs from the test fold's mean; our model's R² is [0.7], with residual plots showing no strong pattern (`PredictionErrorDisplay`).
 
 **K9. The data has a time order. How did you validate?**
 With `TimeSeriesSplit` (train on the past, test on the future) and a `gap` so that windows or lagged features do not overlap the split. Shuffled K-fold would use the future to predict the past.

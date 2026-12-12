@@ -28,15 +28,17 @@ Related: workflow and checklists in [../docs/playbook.md](../docs/playbook.md), 
 
 ## Roles (rotate them every rehearsal)
 
-| Role | During the hackathon | Must still be able to explain |
-|---|---|---|
-| Lead / timekeeper | Owns the clock and the decision tree; makes the scope calls | Everything, at summary level |
-| Data lead | Runs collection (card), metadata, quality checks | Preprocessing, why the split is grouped |
-| Feature / signal | Windowing, filtering, feature extraction | The models and metrics |
-| Modelling / validation | Pipelines, CV, baseline, comparison | Data collection and its limits |
-| Communicator | Notebook narrative, figures, slides, limitations | The code, line by line, for one section |
+Same five roles as [../docs/playbook.md](../docs/playbook.md#roles), with a rehearsal focus:
 
-Divide the work, never the knowledge (announcement, section 7). Each role holder gives a 2-minute "teach-back" to the others at the sync points (about minutes 50, 110 and 150).
+| Role (playbook name) | During the hackathon | Must still be able to explain |
+|---|---|---|
+| Lead / integrator (timekeeper) | Owns the clock and the decision tree; makes the scope calls; owns the shared notebook | Everything, at summary level |
+| Data acquisition | Runs collection (card), metadata, quality checks | Preprocessing, why the split is grouped |
+| EDA and preprocessing | Loading, plots, windowing, filtering, feature extraction | The models and metrics |
+| Modelling | Pipelines, baseline, candidate models, tuning | Data collection and its limits |
+| Evaluation and communication | CV scheme, comparison, confusion matrix, figures, slides, limitations | The code, line by line, for one section |
+
+Divide the work, never the knowledge (announcement, section 7). Each role holder gives a 2-minute "teach-back" to the others at the playbook's knowledge-sync points (T+25, T+90, T+130, and the T+150 rotation rehearsal).
 
 ## Two-evening rehearsal plan (before 22 Dec)
 
@@ -63,14 +65,14 @@ If there is a third free slot: run the remaining mock at 120 min, or do 30-minut
 
 ### How to time it
 
-- One visible countdown timer for the whole team; the lead calls the hard stops (minute 50 data loaded, 110 validated baseline + 2 models, 150 clean run).
+- One visible countdown timer for the whole team; the lead calls the playbook's hard checkpoints (T+60 all data loaded, T+90 end-to-end CV score + Dummy score, T+130 feature and model freeze, T+150 clean "Restart and run all").
 - Log the time each phase actually took in a small table at the end of the notebook. Compare with plan after each rehearsal.
 - If a phase overruns by more than 10 minutes, cut scope (fewer labels, fewer models), never cut validation or the baseline.
 
 ## Day-of checklist (both hackathons)
 
 - Phones charged (≥ 80%), phyphox updated, the multi-sensor experiment for the likely card already saved in the app; free storage.
-- Laptops charged + chargers; repo notebooks and `hackkit` available offline in case Wi-Fi is slow; Colab tested that morning.
+- Laptops charged + chargers; repo notebooks and `hackkit` available offline in case Wi-Fi is slow; Colab tested that morning with `hackkit.zip` (zip of `src/hackkit`, uploaded and unzipped in Colab; see the repo README).
 - Printed: decision tree page, collection cards, metadata sheet, pitfalls checklist.
 - Comfortable clothes and shoes.
 - Arrive before 09:45; read the whole statement together before anyone touches code.

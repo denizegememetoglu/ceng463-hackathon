@@ -2,7 +2,7 @@
 
 Mirrors the red flags in Section 6 of the [announcement](00-announcement.md). Run through it at T+150 ([playbook.md](playbook.md#before-the-demo-t150)). Every box should be ticked by code you can show, not by memory. Background: [ml-cheatsheet.md](ml-cheatsheet.md).
 
-Variables below: `X, y, groups` (subject per window), `rec` (recording ID per window), `pipe` (full `Pipeline`), `cv` (one fixed splitter object).
+Variables below: `X, y, groups` (subject per window), `rec` (recording ID per window), `pipe` (full `Pipeline`), `cv` (one fixed splitter object). Make `groups` and `rec` NumPy arrays first (`groups = np.asarray(groups)`): `groups[tr]` on a pandas Series indexes by label, not by position, and silently checks the wrong rows after any filtering. `hackkit.evaluate.assert_group_disjoint(splits, groups)` does the first check for you.
 
 ## 1. Data leakage
 
@@ -29,7 +29,7 @@ Variables below: `X, y, groups` (subject per window), `rec` (recording ID per wi
 
 ## 3. Inappropriate validation
 
-- [ ] Splitter matches the data structure: `GroupKFold` / `LeaveOneGroupOut` / `StratifiedGroupKFold` for subjects, `TimeSeriesSplit(gap=...)` for temporal order, `StratifiedKFold` only for truly independent rows.
+- [ ] Splitter matches the data structure: `GroupKFold` / `LeaveOneGroupOut` / `StratifiedGroupKFold` for subjects (hackkit's `make_cv` default is `StratifiedGroupKFold` for classification), `TimeSeriesSplit(gap=...)` for temporal order, `StratifiedKFold` only for truly independent rows.
 - [ ] `groups=groups` actually passed (without it, `GroupKFold` raises an error, but `cv=5` silently uses non-group folds).
 - [ ] Nested CV, or a held-out test set used once, for any tuned model. With groups in the inner search: `sklearn.set_config(enable_metadata_routing=True)` and `params={"groups": groups}`, or a manual outer loop.
 - [ ] Number of folds and the size of each test fold stated.
@@ -37,7 +37,7 @@ Variables below: `X, y, groups` (subject per window), `rec` (recording ID per wi
 ## 4. Unfair model comparisons
 
 - [ ] Same `cv` object (same folds, fixed `random_state`) for every model.
-  `cv = GroupKFold(n_splits=5)` defined once and reused, or `hackkit.evaluate.compare_models`.
+  `cv = GroupKFold(n_splits=5)` defined once and reused, or `hackkit.evaluate.compare_models` (it materialises the splits once and evaluates every model on exactly those splits). A shuffling splitter (`StratifiedGroupKFold(shuffle=True)`) needs a fixed `random_state` to give the same folds twice.
 - [ ] Same features and preprocessing for all models (scaling where each model needs it is fine).
 - [ ] Same tuning budget (all default, or same `n_iter` in `RandomizedSearchCV`).
 - [ ] Dummy baseline included: `DummyClassifier(strategy="most_frequent")` / `DummyRegressor()`.
@@ -49,14 +49,15 @@ Variables below: `X, y, groups` (subject per window), `rec` (recording ID per wi
   `s = r["test_score"]; print(f"{s.mean():.3f} ± {s.std():.3f}")`
 - [ ] Confusion matrix shown, normalised by true class.
   `ConfusionMatrixDisplay.from_predictions(y, cross_val_predict(pipe, X, y, groups=groups, cv=cv), normalize="true")`
+  For a tuned model, use the out-of-fold predictions from `hackkit.evaluate.nested_cv(..., return_predictions=True)` instead of predictions of a model tuned on all data.
 - [ ] Per-class scores: `classification_report(y, y_pred, digits=3)`.
 - [ ] Per-group scores (per subject) listed.
 - [ ] No MAPE with targets near zero; no accuracy alone under imbalance.
 
 ## 6. Experimental bias
 
-- [ ] Design table checked: `pd.crosstab(meta.subject, meta.label)` shows every subject did every label.
-- [ ] Phones, places and order not confounded with labels: `pd.crosstab(meta.phone_model, meta.label)`.
+- [ ] Design table checked: `pd.crosstab(md.subject, md.label)` shows every subject did every label (`md = pd.read_csv("data/raw/metadata.csv")`; the window `meta` from `sliding_windows` gives the same table in windows).
+- [ ] Phones, places and order not confounded with labels: `pd.crosstab(md.phone_model, md.label)`.
 - [ ] Exclusions follow a written rule and are reported (count dropped recordings).
 - [ ] All tried variants listed, not only the best one.
 

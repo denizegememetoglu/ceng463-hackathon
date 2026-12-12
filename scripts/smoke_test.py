@@ -120,12 +120,57 @@ def _():
 
 
 # ------------------------------------------------------------------ merge / resample
+@check("merge_sensors: sparse event sensors are held, empty tables skipped (as in real 'all sensors' exports)")
+def _():
+    t = np.arange(0, 10, 0.004)  # 250 Hz accelerometer
+    dfs = {
+        "acc": pd.DataFrame({"t": t, "acc_x": np.sin(t), "acc_y": 0.0, "acc_z": 9.81}),
+        "illuminance": pd.DataFrame({"t": [0.0, 3.0, 7.5], "illuminance": [400.0, 250.0, 10.0]}),  # on change only
+        "distance": pd.DataFrame({"t": [0.1], "distance": [5.0]}),  # proximity: one row
+        "location": pd.DataFrame({"t": [], "latitude": []}),  # header only: no GPS fix
+    }
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        m = hio.merge_sensors(dfs, 50)
+    assert m["t"].min() == 0.0 and m["t"].max() > 9.9, "sparse sensors must not shrink the time span"
+    assert "latitude" not in m.columns
+    lux = m.set_index(m["t"].round(2))["illuminance"]
+    assert lux[2.0] == 400.0 and lux[3.0] == 250.0 and lux[9.0] == 10.0  # zero-order hold
+    assert (m["distance"] == 5.0).all()
+    assert any("sparse" in str(w.message) for w in caught) and any("empty" in str(w.message) for w in caught)
+    try:
+        hio.merge_sensors({"distance": dfs["distance"]}, 50)
+        raise AssertionError("expected ValueError without a continuous sensor")
+    except ValueError:
+        pass
+
+
+@check("anti-aliasing: a 40 Hz tone sampled at 200 Hz does not alias to 10 Hz after resampling to 50 Hz")
+def _():
+    t = np.arange(0, 20, 1 / 200)
+    tone = {"acc": pd.DataFrame({"t": t, "acc_x": np.sin(2 * np.pi * 40 * t) + np.sin(2 * np.pi * 5 * t),
+                                 "acc_y": 0.0, "acc_z": 9.81})}
+
+    def amplitude(m, f):  # amplitude of the f Hz component of acc_x (away from the edges)
+        x = m["acc_x"].to_numpy()[100:-100]
+        spec = np.abs(np.fft.rfft(x)) * 2 / len(x)
+        return spec[np.argmin(np.abs(np.fft.rfftfreq(len(x), 1 / 50) - f))]
+
+    raw_merge = hio.merge_sensors(tone, 50, antialias_filter=False)
+    clean = hio.merge_sensors(tone, 50)  # default: anti-aliasing on
+    assert amplitude(raw_merge, 10) > 0.5, "test setup: without the filter the alias must be visible"
+    assert amplitude(clean, 10) < 0.02, amplitude(clean, 10)
+    assert abs(amplitude(clean, 5) - 1) < 0.05  # the 5 Hz movement band passes unchanged
+    slow = {"acc": pd.DataFrame({"t": np.arange(0, 5, 1 / 50), "acc_x": 1.0, "acc_y": 0.0, "acc_z": 0.0})}
+    assert hio.antialias(slow["acc"], 50) is slow["acc"]  # not faster than the target: untouched
+
+
 @check("merge_sensors and resample are exact for linear signals")
 def _():
     t1 = np.sort(RNG.uniform(0, 10, 900))
     t2 = np.sort(RNG.uniform(0.5, 9.5, 400))
     dfs = {"a": pd.DataFrame({"t": t1, "a": 2 * t1 + 1}), "b": pd.DataFrame({"t": t2, "b": -t2})}
-    m = hio.merge_sensors(dfs, rate_hz=50)
+    m = hio.merge_sensors(dfs, rate_hz=50, antialias_filter=False)  # interpolation alone
     assert m["t"].min() >= t2.min() - 1e-9 and m["t"].max() <= t2.max() + 1e-9  # only the overlap, no extrapolation
     assert np.allclose(np.diff(m["t"]), 1 / 50)
     assert np.allclose(m["a"], 2 * m["t"] + 1) and np.allclose(m["b"], -m["t"])
@@ -234,8 +279,10 @@ def _():
 @check("nested CV and tuning pass groups to the inner search")
 def _():
     model = M.get_models()["logreg"]
-    nested = E.nested_cv(model, M.logreg_strength_grid(), X, Y, G, outer_splits=4, inner_splits=3)
+    nested, pred = E.nested_cv(model, M.logreg_strength_grid(), X, Y, G, outer_splits=4, inner_splits=3,
+                               return_predictions=True)
     assert len(nested) == 4 and nested["outer_score"].between(0, 1).all()
+    assert len(pred) == len(Y) and set(pred) <= set(Y)  # one out-of-fold prediction per sample
     search = E.tune(model, M.logreg_strength_grid(), X, Y, G)
     assert hasattr(search, "best_estimator_")
 

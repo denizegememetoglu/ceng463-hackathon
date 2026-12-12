@@ -1,7 +1,8 @@
 # phyphox export format and remote interface
 
 Verified on 2026-12-12 by reading the current `master` branches of the phyphox apps and the official
-phyphox docs. Nothing here was tested on a real phone: open one real export before the hackathon
+phyphox docs, then checked against real Android exports published by other phyphox users (section 6).
+We did not record with our own phones yet: open one export from each team phone before the hackathon
 and compare it with this page (it takes two minutes, see the checklist at the end).
 
 ## Sources (all read directly)
@@ -164,17 +165,60 @@ curl --connect-timeout 3 -m 5  "http://192.168.43.1:8080/control?cmd=stop"
 curl --connect-timeout 3 -m 60 "http://192.168.43.1:8080/export?format=1" -o walk_1.zip
 ```
 
-## 6. Not verified
+## 6. Tested on real exports (2026-12-12)
 
-- Nothing was tested on a real phone; behaviour of older app versions was not checked (the code
-  above is the current `master`, docs API version 1.1.0, `/set` since app 1.2.1).
+Openly licensed exports downloaded to `data/external/phyphox_real/` (gitignored) and loaded with
+`load_phyphox`, `read_meta`, `merge_sensors` and `load_recordings`:
+
+| Source (license) | What | Device, app version (from `meta/device.csv`) |
+|---|---|---|
+| https://github.com/SatooRu65536/sensing-logs (MIT), folder `2023-05/run` | `Accelerometer.csv`, `Gyroscope.csv`, `Pressure.csv`, `meta/` | Pixel 5, Android 11, phyphox 1.1.11 |
+| same repo, `2023-12/walk` and `2023-09/tokyo-station-bus-none` | 9 sets: `Accelerometer`, `Gyroscope`, `Linear Acceleration`, `Magnetometer`, `Pressure`, `Temperature`, `Light`, `Proximity`, `Location`, plus `meta/` | Pixel 6a, Android 13, phyphox 1.1.12 |
+| https://zenodo.org/records/21965154 (CC BY 4.0), `DATA1_Accelerometer.csv` (first 64 kB only) | one set exported on its own | Galaxy Z Fold7, phyphox 1.2 (per the record) |
+| https://zenodo.org/records/20641349 (CC BY 4.0), `Licht 2026-02-13 13-34-38.xls` | an Excel file of a light measurement | legacy `.xls`; its file properties show Windows and Excel editing time, so it was most likely re-saved in Excel. It does not show that phyphox writes `.xls` |
+
+The GitHub repo stores extracted folders, so we also re-zipped them with the export layout
+(`<set>.csv` at the top, `meta/`) to test the zip path.
+
+Confirmed: quoted header, comma separator, Android number pattern (`1.463048800E-2`), no byte order
+mark, one CSV per set named after the set (`Linear Acceleration.csv` has a space), `Magnetic field`
+with a lower-case f, the `Location` columns of the table in section 3, `meta/time.csv` with `START` and
+`PAUSE` rows, `meta/device.csv` with `property,value` rows (plus sensor names, ranges and delays). The
+time column of every set starts near 0 but not at exactly 0, and each sensor starts at a slightly
+different time.
+
+New facts that changed the code:
+
+- **Sampling rates differ a lot between sets.** Accelerometer and gyroscope about 420-455 Hz, magnetometer
+  100 Hz, pressure 25-50 Hz, linear acceleration and temperature about 56 Hz.
+- **Light and Proximity only report changes**: 1 to 8 rows in a 12-28 s recording. **Location** had
+  0 rows (header only, no GPS fix indoors) or 2 rows with `NaN` velocity and direction.
+- Before the fix, `merge_sensors` on such an "all sensors" export crashed (`array of sample points is
+  empty`, `Sensors do not overlap in time`), or would have cut the recording down to the few seconds
+  between the first and last light reading. Now continuous sensors (at least 1 Hz) set the time grid
+  and are interpolated; sparse sensors are held at their last value; empty tables are skipped; a
+  warning lists both. `load_recordings(..., sensors=["acc", "gyr"])` avoids the issue altogether and is
+  what notebook 02 does by default (`SENSORS` in the config cell).
+- Because accelerometer and gyroscope run at 400+ Hz, `merge_sensors` now low-pass filters every
+  continuous sensor that is clearly faster than the target rate (native rate > 1.2 × `rate_hz`) at
+  0.4 × `rate_hz` (20 Hz for 50 Hz), zero-phase, at its own rate, before resampling to the target grid
+  (anti-aliasing; `antialias_filter=False` switches it off). Sensors at or near the target rate
+  (here linear acceleration and temperature at about 56 Hz) are only interpolated.
+- `.xls` is rejected with a clear message (`xlrd` is not installed). Use the CSV export.
+
+## 7. Not verified
+
+- No recording with our own phones yet. The real exports above are Android (phyphox 1.1.11, 1.1.12
+  and 1.2); no real iPhone export was tested. The remote API was tested only against a mock server.
+  Behaviour of other app versions was not checked (the code above is the current `master`, docs API
+  version 1.1.0, `/set` since app 1.2.1).
 - The iOS multi-sensor experiment creator was not checked (it may name sets differently).
 - The default export file name (user-configurable template, `FileNameFormat`); our tools rename the
   file anyway.
-- Real sampling rates (device dependent, typically 100-500 Hz for the accelerometer; see
-  `meta/device.csv` and the median time step of the data).
+- Sampling rates on the team's phones (device dependent; 420-455 Hz for the accelerometer on the
+  three Android phones above; see `meta/device.csv` and the median time step of the data).
 
-## 7. Two-minute check with a real phone
+## 8. Two-minute check with a real phone
 
 1. Open "Acceleration with g", record 5 s, Export -> "CSV (Comma, decimal point)".
 2. Unzip: expect `Raw Data.csv`, `meta/device.csv`, `meta/time.csv`.

@@ -49,9 +49,9 @@ With a ready-made dataset, Data acquisition becomes "data quality and feature en
 | Situation | Rule |
 |---|---|
 | Start of modelling | Baseline first: `DummyClassifier(strategy="most_frequent")` or `"stratified"` / `DummyRegressor(strategy="mean")`, then one simple model (logistic regression or random forest on window features). No tuning before both run end to end |
-| Choosing the validation | Decided once at T+25 from the data structure (subjects → `GroupKFold`/`LeaveOneGroupOut`; time → `TimeSeriesSplit`; i.i.d. rows → `StratifiedKFold`). Never changed after seeing scores |
+| Choosing the validation | Decided once at T+25 from the data structure (subjects → `StratifiedGroupKFold`/`GroupKFold`/`LeaveOneGroupOut`, which is what `hackkit.evaluate.make_cv` picks; time → `TimeSeriesSplit`; i.i.d. rows → `StratifiedKFold`). Never changed after seeing scores |
 | Comparing models | Same folds (fixed CV object with fixed seed), same features, same metric, same tuning budget for each model. Report mean ± std across folds |
-| When to stop tuning | Stop if the gain is smaller than the fold-to-fold standard deviation, or at T+130, whichever comes first. Use `RandomizedSearchCV` with a small budget, not big grids |
+| When to stop tuning | Stop if the gain is smaller than the fold-to-fold standard deviation, or at T+130, whichever comes first. Use the small grids in `hackkit.models.get_param_grids` (`hackkit.evaluate.tune` / `nested_cv`) or a `RandomizedSearchCV` with a small `n_iter`, not big grids |
 | New feature idea | Only if it has a physical reason and can be added in under 10 minutes; test it under the same CV |
 | Score looks too good (e.g. near 100%) | Assume leakage. Check: windows from one recording in both train and test? Scaler or selector fitted on all data? Label encoded in a feature (file order, timestamp)? See [pitfalls-checklist.md](pitfalls-checklist.md) |
 | Running late: cut in this order | (1) extra models beyond two, (2) hyperparameter tuning, (3) fancy features, (4) pretty plots. Never cut: baseline, correct group-wise CV, confusion matrix, limitations slide, clean re-run |
@@ -97,11 +97,13 @@ The `.zip` is the phyphox CSV export (choose "CSV (Comma, decimal point)"). `hac
 | Fast path | Enable "Allow remote access" in phyphox, then on the laptop run `scripts/phyphox_pull.py`, which starts/stops the recording and saves the export directly into `data/raw/<subject>/<label>_<trial>.zip` | Phone and laptop on the same network (use a phone hotspot if the university Wi-Fi blocks device-to-device traffic) |
 | Fallback | In phyphox: menu → Export Data → CSV (Comma, decimal point) → share to Google Drive, e-mail to yourself, Quick Share / AirDrop, or USB. Rename to the convention immediately | Remote access does not work |
 
-**Metadata sheet** (one row per recording, `data/raw/metadata.csv`, filled during collection):
+**Metadata sheet** (one row per recording, filled during collection; copy [../practice/metadata_template.csv](../practice/metadata_template.csv) to `data/raw/metadata.csv` and delete its example row). Columns:
 
-| file | subject | label | trial | phone_model | os | placement | orientation | experiment | duration_s | collector | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| s03/walk_2.zip | s03 | walk | 2 | Pixel 7 | Android 15 | right front pocket | screen in, top down | Acceleration (without g) | 30 | s01 | slipped at ~20 s |
+| recording_id | subject | label | trial | file_path | phone_model | os | placement | orientation | experiment | sampling_rate_hz | start_time | duration_s | operator | true_count | notes | consent |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| s03/walk_2 | s03 | walk | 2 | data/raw/s03/walk_2.zip | Pixel 7 | Android 15 | right front pocket | screen in, top down | Acceleration (without g) | 200 | 2026-12-22T10:05:00+03:00 | 30 | s01 | | slipped at ~20 s | yes |
+
+`recording_id` is spelled exactly like the one `hackkit.io.load_recordings` builds (`<subject>/<file stem>`), so the sheet can be merged on `recording_id`, or on `subject`, `label` and `trial`. `true_count` is only for counting tasks.
 
 Before closing collection, count recordings per subject × label (`pd.crosstab`) and fill gaps.
 
@@ -153,7 +155,7 @@ Then Q&A: anyone can be asked anything. Answer what you know, say what you did n
 - [ ] phyphox installed and updated; one full test: record 10 s, view graph, export CSV, open it on the laptop.
 - [ ] Remote access tested once with a phone hotspot ([phyphox-guide.md](phyphox-guide.md#4-remote-access)).
 - [ ] Repo cloned or pulled; `uv run jupyter lab` (or Colab) opens; `notebooks/00_env_check` runs green.
-- [ ] Colab login works; repo or toolkit uploadable to Colab as backup.
+- [ ] Colab login works; `hackkit.zip` built (`cd src && zip -r ../hackkit.zip hackkit`) and tested once in Colab: upload, `!unzip -q -o hackkit.zip`, `import hackkit` (the repo is private and `pip install` from it fails on Colab's Python < 3.13, so the zip upload is our Colab path; see the README).
 - [ ] Teams course channel opens, files download.
 - [ ] Offline copies of `docs/` (this folder) and `refs/key-takeaways.md` on the laptop.
 - [ ] Roles agreed; each person re-read their row in [Roles](#roles) and the [oral-defense-qa.md](oral-defense-qa.md) section for their area.
@@ -190,6 +192,6 @@ Then Q&A: anyone can be asked anything. Answer what you know, say what you did n
 
 | Device | Ready means |
 |---|---|
-| Laptop | Charged, charger packed; repo cloned; `uv run python -c "import numpy, pandas, scipy, matplotlib, seaborn, sklearn"` works; Jupyter opens; Colab login works as backup; Teams works; offline copies of these docs |
+| Laptop | Charged, charger packed; repo cloned; `uv run python -c "import numpy, pandas, scipy, matplotlib, seaborn, sklearn"` works; Jupyter opens; Colab login works as backup with `hackkit.zip` on the laptop; Teams works; offline copies of these docs |
 | Phone | Charged (power bank packed), battery saver off, enough storage; phyphox installed and updated; sensors tested (acceleration, gyroscope); one export done and opened on the laptop; hotspot works and you know its password; screen timeout long enough for a recording |
 | Team | At least two phones with remote access tested; one laptop able to run the pull script; one person's laptop able to present (HDMI/USB-C adapter if needed) |

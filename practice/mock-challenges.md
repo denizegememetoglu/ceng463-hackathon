@@ -62,7 +62,7 @@ Three invented challenge statements written in the style of the CENG 463 announc
 
 **Constraints.** Same libraries as above. Every member must appear in the data as a subject or explain why not (accessibility). No personal names in files.
 
-**Timeline (180 min).** 0-10 formulate + protocol; 10-20 pilot recording + loader check; 20-50 full collection (Analyst builds the pipeline on arriving files); 50-75 EDA + windowing; 75-115 classification with group CV; 115-140 counting + evaluation; 140-160 clean run + slides; 160-180 demo rehearsal.
+**Timeline (180 min, same checkpoints as the [playbook](../docs/playbook.md#time-plan)).** 0-10 formulate; 10-25 protocol, pilot recording + loader check; 25-60 full collection (Analyst builds the pipeline on arriving files), all data loaded by 60; 60-90 EDA, windowing, Dummy + one model with group CV; 90-130 second model, counting + evaluation, then freeze; 130-150 final numbers + clean run + slides; 150-165 knowledge sync + rehearsal; 165-180 demo.
 
 **Tough follow-up questions (Mock B)**
 - How do you know your true counts are correct? What is the error of the ground truth itself?

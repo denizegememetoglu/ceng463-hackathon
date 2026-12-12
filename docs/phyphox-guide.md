@@ -48,7 +48,7 @@ Coordinate system (https://phyphox.org/sensors/): axes are fixed to the phone bo
 
 **Implications for ML**
 - Different phones in the team will record at different rates. Resample every recording to one common rate (e.g. 50 Hz) before windowing, or compute features that are rate-independent (statistics in seconds, spectral features in Hz). Report the rate you used.
-- Nyquist: a signal sampled at fs contains frequencies only up to fs/2. Human movement is mostly below about 20 Hz, so 50 Hz after resampling is usually enough; low-pass filter before downsampling to avoid aliasing (`scipy.signal.butter` + `filtfilt`, or `scipy.signal.decimate` / `resample_poly`, which filter for you).
+- Nyquist: a signal sampled at fs contains frequencies only up to fs/2. Human movement is mostly below about 20 Hz, so 50 Hz after resampling is usually enough. Strictly, low-pass filter below the new Nyquist frequency before downsampling to avoid aliasing (`scipy.signal.butter` + `sosfiltfilt`, or `scipy.signal.decimate` / `resample_poly`, which filter for you; both need a uniform grid first). `hackkit.io.load_recordings` does this by default: fast sensors are put on a uniform grid at their own rate, low-passed at 20 Hz (zero-phase Butterworth) and then resampled to 50 Hz ([oral-defense-qa.md](oral-defense-qa.md#c-preprocessing-and-signal-processing), C3).
 - Window length must be defined in seconds, not samples, if rates differ.
 
 ## 3. Start, stop, timed runs
@@ -69,8 +69,8 @@ Source: https://phyphox.org/remote-control/, FAQ, Android `strings.xml`.
 
 | Point | Detail |
 |---|---|
-| Port | Android default 8080 (configurable in settings). Official docs: "On iPhones, the server runs on port 80." Always use the URL the app displays |
-| Export format index | Official docs (written earlier) give `format=2` for CSV; the current Android source list is 0 Excel, 1 CSV comma/point, 2 CSV tab/point, 3 CSV semicolon/point, 4 CSV tab/comma, 5 CSV semicolon/comma. Check the format drop-down in the browser interface (its option values are the indices) before relying on a number. CSV export arrives as a ZIP, Excel as `.xlsx` |
+| Port | Android starts at 8080 and counts up (8081 ... 8180) if the port is busy; iPhone starts at 80 and falls back to 8080 ... 8180 (server code, see [phyphox-export-format.md](phyphox-export-format.md#5-remote-access-rest-api)). Both are configurable in the app settings. Always use the URL the app displays |
+| Export format index | `/export?format=1` is "CSV (Comma, decimal point)" and `format=0` is Excel (`.xlsx`); 2 is CSV tab/point, 3 CSV semicolon/point, 4 CSV tab/comma, 5 CSV semicolon/comma (same order as the export dialog, [phyphox-export-format.md](phyphox-export-format.md#2-csv-dialects)). Any CSV index returns the full ZIP. `scripts/phyphox_pull.py` reads the index from the phone's own web page instead of hard-coding it |
 | University Wi-Fi | App warning: "direct access between devices may not be possible on many corporate or university networks." Remote-control page: "Many more professional WIFI setups do not allow for devices to communicate to each other." Expect eduroam to fail |
 | Fallback: phone hotspot | Officially recommended. Turn on the phone's hotspot, connect the laptop to it, use the address phyphox shows. Laptop internet traffic then uses mobile data (phyphox itself does not). iPhone hotspot needs an active mobile data connection |
 | Security | No encryption or password on the phyphox side (FAQ); on a shared network others can control your experiment. Use a password-protected hotspot |

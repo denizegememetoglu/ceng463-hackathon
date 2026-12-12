@@ -1,2 +1,2 @@
-recording_id,subject,label,trial,file_path,phone_model,os,placement,orientation,sampling_rate_hz,start_time,duration_s,operator,notes,consent
-s01/walk_01,s01,walk,01,data/raw/s01/walk_01.zip,EXAMPLE Pixel 7,Android 16,front-right-pocket,screen-in top-down,200,2026-12-22T10:05:00+03:00,46,s02,example row - delete before use,yes
+recording_id,subject,label,trial,file_path,phone_model,os,placement,orientation,experiment,sampling_rate_hz,start_time,duration_s,operator,true_count,notes,consent
+s01/walk_01,s01,walk,01,data/raw/s01/walk_01.zip,EXAMPLE Pixel 7,Android 16,front-right-pocket,screen-in top-down,Acceleration with g,200,2026-12-22T10:05:00+03:00,46,s02,,example row - delete before use,yes

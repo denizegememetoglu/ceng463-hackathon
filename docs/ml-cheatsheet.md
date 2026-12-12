@@ -121,18 +121,18 @@ Selection is a fitted step: put it in the pipeline so it runs inside each traini
 | `TimeSeriesSplit(n_splits, gap, test_size)` | Temporal order, forecasting | Train on the past, test on the future; `gap` removes samples between train and test to avoid overlap leakage |
 | `RepeatedStratifiedKFold` | Small i.i.d. data | Repeats reduce variance of the estimate |
 
-Pass groups explicitly: `cross_validate(pipe, X, y, groups=groups, cv=GroupKFold(5), scoring="f1_macro")`. `train_test_split(..., stratify=y)` is not group-aware.
+Pass groups explicitly: `cross_validate(pipe, X, y, groups=groups, cv=GroupKFold(5), scoring="f1_macro")`. `train_test_split(..., stratify=y)` is not group-aware. `hackkit.evaluate.make_cv` picks `StratifiedGroupKFold(5, shuffle=True, random_state=42)` for classification and `GroupKFold(5)` for regression when groups are given, and `LeaveOneGroupOut` when there are fewer groups than folds.
 
 ## 8. Model selection and hyperparameter search
 
 | Tool | Idea |
 |---|---|
-| `GridSearchCV(pipe, param_grid, cv=..., scoring=...)` | Every combination; cost grows exponentially |
+| `GridSearchCV(pipe, param_grid, cv=..., scoring=...)` | Every combination; cost is the product of the grid sizes, so it grows exponentially with the number of hyperparameters |
 | `RandomizedSearchCV(pipe, param_distributions, n_iter=...)` | Random samples; better use of budget when few parameters matter (use `scipy.stats.loguniform` for C/alpha/learning rate) |
 | `HalvingGridSearchCV`, `HalvingRandomSearchCV` | Successive halving: many candidates on few resources, keep the best fraction, increase resources. **1.10**: still experimental, requires `from sklearn.experimental import enable_halving_search_cv` first |
 | `validation_curve` | Score vs one hyperparameter (train and validation) |
 
-- Parameter names in a pipeline: `step__param`, e.g. `{"logisticregression__alpha": [0.01, 0.1, 1]}`.
+- Parameter names in a pipeline: `step__param`. With `sklearn.pipeline.make_pipeline` the step name is the lower-cased class name (`{"logisticregression__alpha": [0.01, 0.1, 1]}`); `hackkit.models` names the final step `model`, so its grids use `model__alpha`, `model__max_depth`, etc.
 - **Optimistic bias**: `best_score_` of a search is biased upward because the same folds selected the model (Cawley and Talbot 2010). Report a score the search never saw: a held-out test set or **nested CV** (outer loop estimates performance, inner loop tunes).
 - Nested CV with groups (verified on 1.10): plain `cross_validate(GridSearchCV(..., cv=GroupKFold(4)), X, y, groups=g, cv=LeaveOneGroupOut())` **fails**, because `groups` reaches only the outer splitter. Either enable metadata routing:
 
@@ -155,7 +155,7 @@ or write the outer loop by hand and call `inner.fit(X_tr, y_tr, groups=g_tr)`.
 - **C is the inverse of regularisation strength** (`SVC(C)`, `LinearSVC(C)`, older `LogisticRegression(C)`): small C = strong regularisation = simpler model.
 - **1.10 change for `LogisticRegression`**: `C` is deprecated (removed in 1.14) in favour of `alpha`, with `alpha = 1/C`; larger `alpha` = stronger regularisation. The `penalty` argument is gone; use `l1_ratio` (0 = L2, 1 = L1). `LogisticRegressionCV` uses `alphas` and `l1_ratios`. Tutorials using `C=` and `penalty=` still run with a warning or must be translated, so check `help(LogisticRegression)`.
 - Other regularisers: tree depth, `min_samples_leaf`, `max_features`; boosting `learning_rate`, `l2_regularization`, early stopping; dropout and weight decay in neural nets; data augmentation; fewer features.
-- **1.10**: `SVC(probability=True)` is deprecated (removed in 1.11); use `CalibratedClassifierCV(SVC(), ensemble=False)` for probabilities.
+- **1.10**: `SVC(probability=True)` is deprecated (since 1.9, removed in 1.11); use `CalibratedClassifierCV(SVC(), ensemble=False)` for probabilities (this is the replacement the warning itself suggests).
 
 ## 10. Bias-variance, over- and underfitting
 
@@ -164,12 +164,12 @@ For squared loss: expected test error = bias² + variance + irreducible noise.
 | | Underfitting (high bias) | Overfitting (high variance) |
 |---|---|---|
 | Symptom | Train and validation scores both poor and close | Train score much higher than validation score; large fold-to-fold spread |
-| Cause | Model too simple, weak features, too much regularisation | Model too complex for data size, too little regularisation, leakage-free but small data |
+| Cause | Model too simple, weak features, too much regularisation | Model too complex for the data size, too little regularisation, many features relative to samples (or subjects) |
 | Fix | More expressive model, better features, less regularisation | More data/subjects, regularisation, simpler model, fewer features, ensembling (bagging) |
 
 Diagnose with:
 - `cross_validate(..., return_train_score=True)`: compare train vs test score per fold.
-- `learning_curve(est, X, y, groups=g, cv=GroupKFold(5), train_sizes=np.linspace(0.1, 1, 5))` (plot with `LearningCurveDisplay.from_estimator`): if the validation curve is still rising, more data helps; if both curves plateau low, the model or features are too weak.
+- `learning_curve(est, X, y, groups=g, cv=GroupKFold(5), train_sizes=np.linspace(0.1, 1, 5), shuffle=True, random_state=0)` (shuffle, or the smallest training sizes may contain only some subjects or classes) (plot with `LearningCurveDisplay.from_estimator`): if the validation curve is still rising, more data helps; if both curves plateau low, the model or features are too weak.
 - `validation_curve(est, X, y, param_name="...", param_range=..., groups=g, cv=...)` (or `ValidationCurveDisplay`): the sweet spot is where validation peaks before the train-validation gap widens.
 
 ## 11. Metrics
@@ -202,7 +202,7 @@ Diagnose with:
 | MAE | mean \|y − ŷ\| | Same unit as y; robust to outliers | `mean_absolute_error` |
 | MSE | mean (y − ŷ)² | Penalises large errors | `mean_squared_error` |
 | RMSE | √MSE | Same unit as y | `root_mean_squared_error` (the old `squared=False` argument no longer exists) |
-| R² | 1 − SS_res/SS_tot | 1 = perfect, 0 = as good as predicting the mean, can be negative on test data | `r2_score` |
+| R² | 1 − SS_res/SS_tot | 1 = perfect, 0 = as good as predicting the mean of the evaluated data, negative = worse than that. A `DummyRegressor` fitted on other folds usually scores slightly below 0 on group-wise test folds | `r2_score` |
 | MAPE | mean \|y − ŷ\|/\|y\| | Undefined or exploding near y = 0, asymmetric (punishes over-prediction more), scale-free; scikit-learn returns a fraction (0.1 = 10%) | `mean_absolute_percentage_error` |
 
 **Clustering**
@@ -228,7 +228,7 @@ Metric rules: choose the metric before experimenting, match it to the task and c
 | Histogram gradient boosting | Bins features (`max_bins=255`), much faster, native NaN and categorical support | as above | `HistGradientBoostingClassifier/Regressor`. `early_stopping="auto"` turns on for > 10 000 samples and uses a random internal validation split (not group-aware) |
 | LightGBM | Histogram boosting with leaf-wise growth (`num_leaves`), fast | as above | `lightgbm.LGBMClassifier` (installed here, scikit-learn compatible API) |
 | Voting | Average predictions (`voting="hard"` majority, `"soft"` mean probabilities) | Variance | `VotingClassifier/Regressor` |
-| Stacking | Meta-model trained on out-of-fold predictions of base models | Both | `StackingClassifier/Regressor`; its internal `cv` is not group-aware unless you pass a group splitter with routed groups |
+| Stacking | Meta-model trained on out-of-fold predictions of base models | Both | `StackingClassifier/Regressor`. Its internal `cv` cannot receive groups in 1.10 (`fit(X, y, groups=g)` raises an error even with metadata routing), so its out-of-fold predictions come from non-group folds; the outer evaluation can still be group-wise |
 
 Ensembles are only a fair win if the single models were tuned with the same effort and evaluated on the same folds.
 
@@ -313,7 +313,7 @@ Leakage = information that would not be available at prediction time influences 
 |---|---|---|
 | Load | Parse subject/label/trial from path | `hackkit.io.load_recordings` |
 | Trim | Remove handling at both ends | 1-2 s |
-| Resample | Common rate across phones | 50 Hz (interpolate onto uniform grid) |
+| Resample | Common rate across phones | 50 Hz (interpolate onto uniform grid). `hackkit.io.load_recordings` first low-passes fast sensors at their native rate (zero-phase Butterworth, cutoff 0.4 × rate_hz = 20 Hz), then interpolates onto the uniform grid, so nothing above the 25 Hz Nyquist limit aliases (`antialias_filter=False` turns it off). Sensors below 1 Hz (light, proximity, GPS) are held at their last value instead |
 | Filter | Remove noise / separate gravity | Butterworth low-pass ~20 Hz (`scipy.signal.butter`, zero-phase `filtfilt`); gravity = low-pass < ~0.3 Hz |
 | Window | Length and overlap | 2-3 s windows, 50% overlap (Banos et al. 2014 in [../refs/](../refs/README.md) found short windows of about 1-2 s often sufficient for activity recognition; tune if time allows) |
 | Features | Time and frequency, axes + magnitude | `hackkit.features` |

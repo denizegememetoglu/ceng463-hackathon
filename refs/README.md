@@ -27,11 +27,11 @@ PDF: `pdfs/2018_staacks_phyphox.pdf` (arXiv v1 preprint, the author version)
 
 Official documentation (URLs checked on 2026-12-12, all returned HTTP 200):
 - Remote control: https://phyphox.org/remote-control/
-- Remote interface (REST-style protocol behind remote access): https://phyphox.org/wiki/index.php/Remote-interface_communication
+- Remote interface (REST-style protocol behind remote access): https://phyphox.org/docs/remote-interface/ (the old wiki page https://phyphox.org/wiki/index.php/Remote-interface_communication redirects there)
 - Supported sensors: https://phyphox.org/sensors/
 - phyphox file format (.phyphox experiment definitions): https://phyphox.org/wiki/index.php/Phyphox_file_format
 - Experiment list: https://phyphox.org/experiments/ and wiki main page: https://phyphox.org/wiki/
-- For the column layout of exported CSV/Excel files, see the team's own `docs/phyphox-export-format.md`.
+- For the column layout of exported CSV/Excel files and the verified REST endpoints, see the team's own [../docs/phyphox-export-format.md](../docs/phyphox-export-format.md).
 
 ## 2. Smartphone / inertial-sensor human activity recognition (HAR)
 

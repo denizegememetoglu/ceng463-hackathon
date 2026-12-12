@@ -12,6 +12,7 @@ from sklearn.model_selection import learning_curve
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from . import evaluate as _evaluate
 from .evaluate import make_cv, primary_metric
 
 
@@ -104,14 +105,18 @@ def plot_cv_scores(folds: pd.DataFrame, metric: str = "f1_macro"):
     return fig
 
 
-def plot_learning_curve(model, X, y, groups=None, task: str = "classification", cv=None):
+def plot_learning_curve(model, X, y, groups=None, task: str = "classification", cv=None, random_state: int = 42):
     """Train vs validation score for growing training sets.
 
     Large gap = overfitting (more data or regularisation helps); both low = underfitting.
+    shuffle=True matters: learning_curve otherwise takes the FIRST rows of each training fold,
+    and data sorted by subject and label would give small subsets with only some classes.
+    The validation folds stay group-disjoint either way.
     """
     cv = cv if cv is not None else make_cv(task, groups)
     sizes, train, val = learning_curve(model, X, y, groups=groups, cv=cv, scoring=primary_metric(task),
-                                       train_sizes=np.linspace(0.2, 1.0, 5), n_jobs=-1)
+                                       train_sizes=np.linspace(0.2, 1.0, 5), n_jobs=_evaluate.N_JOBS,
+                                       shuffle=True, random_state=random_state)
     sign = -1 if primary_metric(task).startswith("neg_") else 1
     fig, ax = plt.subplots(figsize=(6, 4))
     for scores, name in ((train, "train"), (val, "validation")):

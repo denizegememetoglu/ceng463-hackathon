@@ -17,7 +17,7 @@ PACKAGES = ("numpy", "pandas", "scipy", "scikit-learn", "matplotlib", "seaborn",
 
 def seed_everything(seed: int = 42) -> int:
     """Seed Python and NumPy. scikit-learn models still need random_state=seed explicitly."""
-    os.environ["PYTHONHASHSEED"] = str(seed)
+    os.environ["PYTHONHASHSEED"] = str(seed)  # only affects subprocesses started from here
     random.seed(seed)
     np.random.seed(seed)
     return seed

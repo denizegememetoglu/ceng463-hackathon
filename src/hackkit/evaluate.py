@@ -6,6 +6,7 @@ person, not generalisation to a new person. So every split here keeps groups dis
 """
 from __future__ import annotations
 
+import os
 import warnings
 
 import numpy as np
@@ -20,6 +21,15 @@ from .models import get_models
 
 CLASSIFICATION_SCORING = {"f1_macro": "f1_macro", "balanced_accuracy": "balanced_accuracy", "accuracy": "accuracy"}
 REGRESSION_SCORING = {"mae": "neg_mean_absolute_error", "rmse": "neg_root_mean_squared_error", "r2": "r2"}
+
+# Parallel workers for cross-validation and grid search when a function gets n_jobs=None.
+# -1 = all CPU cores. On a shared or hot machine set the environment variable HACKKIT_N_JOBS=2
+# before starting Python/Jupyter, or assign hackkit.evaluate.N_JOBS = 2 in the notebook.
+N_JOBS = int(os.environ.get("HACKKIT_N_JOBS", "-1"))
+
+
+def _jobs(n_jobs):
+    return N_JOBS if n_jobs is None else n_jobs
 
 
 def scoring_for(task: str) -> dict[str, str]:
@@ -72,7 +82,7 @@ def assert_group_disjoint(splits, groups) -> int:
 
 
 def compare_models(X, y, groups=None, task: str = "classification", cv=None, models: dict | None = None,
-                   n_jobs: int = -1) -> tuple[pd.DataFrame, pd.DataFrame]:
+                   n_jobs: int | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Cross-validate several models on identical group-wise folds.
 
     Returns (summary, folds):
@@ -91,7 +101,7 @@ def compare_models(X, y, groups=None, task: str = "classification", cv=None, mod
     scoring = scoring_for(task)
     rows = []
     for name, model in models.items():
-        res = cross_validate(model, X, y, groups=groups, cv=splits, scoring=scoring, n_jobs=n_jobs)
+        res = cross_validate(model, X, y, groups=groups, cv=splits, scoring=scoring, n_jobs=_jobs(n_jobs))
         for fold in range(len(splits)):
             row = {"model": name, "fold": fold}
             for metric in scoring:
@@ -109,24 +119,30 @@ def compare_models(X, y, groups=None, task: str = "classification", cv=None, mod
     return summary, folds
 
 
-def tune(model, param_grid: dict, X, y, groups=None, task: str = "classification", cv=None, n_jobs: int = -1) -> GridSearchCV:
+def tune(model, param_grid: dict, X, y, groups=None, task: str = "classification", cv=None, n_jobs: int | None = None) -> GridSearchCV:
     """Grid search with group-wise CV; groups are passed to fit so the search splits correctly.
 
     Use the returned best_score_ only as a rough guide: it is optimistically biased because
     the same folds chose the parameters. Use nested_cv for an unbiased estimate.
     """
     cv = cv if cv is not None else make_cv(task, groups)
-    search = GridSearchCV(model, param_grid, scoring=primary_metric(task), cv=cv, n_jobs=n_jobs, refit=True)
+    search = GridSearchCV(model, param_grid, scoring=primary_metric(task), cv=cv, n_jobs=_jobs(n_jobs), refit=True)
     search.fit(X, y, groups=groups)
     return search
 
 
 def nested_cv(model, param_grid: dict, X, y, groups=None, task: str = "classification",
-              outer_splits: int = 5, inner_splits: int = 3, n_jobs: int = -1) -> pd.DataFrame:
+              outer_splits: int = 5, inner_splits: int = 3, n_jobs: int | None = None, random_state: int = 42,
+              return_predictions: bool = False):
     """Nested CV: the inner grid search sees only the outer training part (and its groups).
 
     The outer test fold is never used to choose hyperparameters, so the outer scores are an
     honest estimate of 'tune + train' on new subjects. Returns one row per outer fold.
+    With return_predictions=True it returns (table, predictions): every sample predicted by the
+    model that was tuned and trained without its group. Use these for the confusion matrix and
+    the error analysis; predictions of a model tuned on ALL data are optimistic.
+    With outer_splits and random_state equal to those of compare_models, the outer folds are
+    the same folds as in the model comparison.
 
     The outer loop is written out by hand on purpose: groups are passed explicitly to the
     inner search.fit(..., groups=...), which works in every scikit-learn version. The
@@ -134,24 +150,28 @@ def nested_cv(model, param_grid: dict, X, y, groups=None, task: str = "classific
     (sklearn.set_config(enable_metadata_routing=True)) in scikit-learn >= 1.4, otherwise
     the inner group splitter receives no groups and every fit fails.
     """
-    outer = make_cv(task, groups, n_splits=outer_splits)
+    outer = make_cv(task, groups, n_splits=outer_splits, random_state=random_state)
     splits = get_splits(outer, X, y, groups)
     if groups is not None:
         assert_group_disjoint(splits, groups)
     scorer_name = primary_metric(task)
     rows = []
+    predictions = np.empty(len(y), dtype=object)
     for i, (train, test) in enumerate(splits):
         g_train = None if groups is None else np.asarray(groups)[train]
-        inner = make_cv(task, g_train, n_splits=inner_splits)
-        search = GridSearchCV(clone(model), param_grid, scoring=scorer_name, cv=inner, n_jobs=n_jobs)
+        inner = make_cv(task, g_train, n_splits=inner_splits, random_state=random_state)
+        search = GridSearchCV(clone(model), param_grid, scoring=scorer_name, cv=inner, n_jobs=_jobs(n_jobs))
         search.fit(_take(X, train), _take(y, train), groups=g_train)
         score = search.score(_take(X, test), _take(y, test))
+        predictions[test] = list(search.predict(_take(X, test)))
         rows.append({"fold": i, "inner_best": search.best_score_, "outer_score": score,
                      "best_params": search.best_params_})
     out = pd.DataFrame(rows)
     if scorer_name.startswith("neg_"):  # report errors as positive numbers
         out[["inner_best", "outer_score"]] = -out[["inner_best", "outer_score"]]
     out.attrs["metric"] = scorer_name.removeprefix("neg_")
+    if return_predictions:
+        return out, np.array(predictions.tolist())
     return out
 
 
@@ -164,7 +184,7 @@ def leakage_demo(X, y, groups, task: str = "classification", model=None, n_split
     """
     if model is None:
         model = (RandomForestClassifier if task == "classification" else RandomForestRegressor)(
-            n_estimators=200, random_state=random_state, n_jobs=-1)
+            n_estimators=200, random_state=random_state, n_jobs=N_JOBS)
     metric = primary_metric(task)
     schemes = {
         "random KFold (leaky)": (KFold(n_splits=n_splits, shuffle=True, random_state=random_state), None),

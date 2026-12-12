@@ -8,7 +8,7 @@ Ranking is our judgement from the announcement hints (phyphox, "light physical m
 Challenge announced (read the whole statement + starter notebook on Teams, all 5 of you, 3 min)
 │
 ├─ Q1. Where does the data come from?
-│    ├─ We collect it with phyphox ──► protocol card (collection-cards.md), start recording by minute 20
+│    ├─ We collect it with phyphox ──► protocol card (collection-cards.md), pilot recording during planning, full collection from minute 25
 │    ├─ Instructors give a dataset ──► load it, check shape / labels / subject column by minute 15
 │    └─ Both ──► split the team: 2 collect, 3 explore the given data
 │
@@ -29,15 +29,15 @@ Challenge announced (read the whole statement + starter notebook on Teams, all 5
 │    └─ counting ─► absolute count error per recording; naive "average count" baseline
 │
 └─ Q5. Roles and clock (see README.md), then go.
-     t=0-10 understand │ 10-50 collect/load + EDA │ 50-110 features + models + CV
-     110-140 compare, error analysis, limits │ 140-165 notebook clean run + slides │ 165-180 buffer/demo
+     t=0-10 understand │ 10-25 plan + pilot │ 25-60 collect/load + EDA │ 60-90 windows, features, Dummy + 1 model in group CV
+     90-130 alternatives, light tuning, error analysis │ 130-150 final numbers, figures, clean run │ 150-165 sync + rehearsal │ 165-180 submit + demo
 ```
 
-Hard stops: by minute 50 data is loaded and plotted; by minute 110 there is a validated baseline and at least two real models on the same folds; by minute 150 "Restart and run all" passes. Anything after that is a bonus.
+Hard stops (same as [../docs/playbook.md](../docs/playbook.md#time-plan)): by minute 60 all data is loaded into one DataFrame; by minute 90 the pipeline gives a group-wise CV score and a Dummy score; by minute 130 features and models are frozen; by minute 150 "Restart and run all" passes. Anything after that is a bonus.
 
 Default answers if unsure: windows of 2.5 s with 50% overlap, features from the magnitude signal plus per-axis statistics, models Dummy / logistic regression / random forest (optionally k-NN or SVM), group CV by subject, macro-F1.
 
-File naming (shared convention): `data/raw/<subject>/<label>_<trial>.zip`, for example `data/raw/s03/walk_02.zip`. Use **hyphens inside labels, never underscores** (`stairs-up_01.zip`, not `stairs_up_01.zip`), so the label/trial split is unambiguous. Subjects are `s01`..`s05`. Fill one row of [metadata_template.csv](metadata_template.csv) per recording.
+File naming (shared convention): `data/raw/<subject>/<label>_<trial>.zip`, for example `data/raw/s03/walk_02.zip`. Use **hyphens inside labels** (`stairs-up_01.zip`). Underscores would also parse, because `hackkit.io` takes the trial as the part after the last underscore, but hyphens keep file names unambiguous to humans. Subjects are `s01`..`s05`. Fill one row of [metadata_template.csv](metadata_template.csv) per recording.
 
 ## Ranking at a glance
 
@@ -84,7 +84,7 @@ Demo angle: show subject-wise vs random-split scores side by side, then the conf
 |---|---|
 | Formulation | (a) classification of exercise type per window or per set; (b) repetition count per set (regression or peak counting, evaluated per recording) |
 | phyphox | Accelerometer + gyroscope (multi-sensor experiment), phone held against the chest or in a front pocket; add an armband only if someone has one |
-| Protocol | Exercises: squat, jumping jack, lunge, arm circles, rest. Each subject: 2 sets x 10 reps per exercise, a teammate counts aloud and writes the true count into notes; `s04/squat_01.zip` |
+| Protocol | Exercises: squat, jumping jack, lunge, arm circles, rest. Each subject: 2 sets x 8-12 reps per exercise (vary the count between sets), a teammate counts aloud and writes the true count into the `true_count` column of the metadata; `s04/squat_01.zip` |
 | Preprocessing | Band-pass ~0.3-3 Hz for counting (reps are slow); windows of 3-4 s for type classification |
 | Features | Same as HAR plus dominant frequency (≈ rep rate) and vertical-axis range; counting: peaks on smoothed magnitude with `scipy.signal.find_peaks` (prominence and minimum distance tuned on training subjects only) |
 | Models | Type: Dummy, logistic regression, random forest. Count: naive (mean count) vs peak counter vs regression on features |
@@ -199,7 +199,7 @@ Demo angle: PCA scatter coloured by cluster vs by true label vs by subject. Temp
 |---|---|
 | Formulation | (a) step count per recording (signal processing, evaluated as regression); (b) walking speed (m/s) per recording from distance / time |
 | phyphox | Accelerometer with g, phone in pocket or hand |
-| Protocol | Mark a known straight distance (e.g. 20 m, measure it), each subject walks it slow / normal / fast, 2 trials each; one teammate counts steps aloud and times with a stopwatch; true values into notes; `s03/walk-fast_02.zip` |
+| Protocol | Mark a known straight distance (e.g. 20 m, measure it), each subject walks it slow / normal / fast, 2 trials each; one teammate counts steps aloud and times with a stopwatch; true step count into `true_count`, time and distance into `notes`; `s03/walk-fast_02.zip` |
 | Features | Step count from peaks, cadence (dominant frequency), magnitude std, subject height (if consented) |
 | Models | Baseline: mean speed; linear regression on cadence; random forest regressor |
 | Validation | Leave-one-subject-out (small n: report every fold) |

@@ -28,7 +28,10 @@ def resample(df: pd.DataFrame, rate_hz: float, grid: np.ndarray | None = None) -
     out = pd.DataFrame({"t": grid})
     for col in signal_columns(df):
         ok = df["t"].notna() & df[col].notna()
-        out[col] = np.interp(grid, df.loc[ok, "t"].to_numpy(), df.loc[ok, col].to_numpy())
+        if not ok.any():  # column without a single value (e.g. GPS velocity before a fix)
+            out[col] = np.nan
+            continue
+        out[col] = np.interp(grid, df.loc[ok, "t"].to_numpy(), df.loc[ok, col].to_numpy(dtype=float))
     return out
 
 
@@ -54,6 +57,8 @@ def butter_filter(x: np.ndarray, rate_hz: float, cutoff: float | tuple[float, fl
     stable), so peaks are not shifted in time. cutoff is in Hz; for 'band' pass (low, high).
     """
     btype = {"low": "lowpass", "high": "highpass", "band": "bandpass"}[kind]
+    if max(np.atleast_1d(cutoff)) >= rate_hz / 2:
+        raise ValueError(f"cutoff {cutoff} Hz must be below the Nyquist frequency rate_hz/2 = {rate_hz / 2} Hz")
     sos = butter(order, cutoff, btype=btype, fs=rate_hz, output="sos")
     x = np.asarray(x, dtype=float)
     if len(x) <= 3 * (2 * len(sos) + 1):  # too short for filtfilt padding: return unchanged
@@ -65,10 +70,13 @@ def filter_columns(df: pd.DataFrame, cols: list[str], rate_hz: float, cutoff, ki
                    order: int = 4, group_col: str = "recording_id") -> pd.DataFrame:
     """Apply butter_filter to some columns, recording by recording (no filtering across boundaries)."""
     df = df.copy()
-    groups = df.groupby(group_col, sort=False).groups if group_col in df.columns else {None: df.index}
-    for idx in groups.values():
-        for col in cols:
-            df.loc[idx, col] = butter_filter(df.loc[idx, col].to_numpy(), rate_hz, cutoff, kind, order)
+    # row POSITIONS of each recording (positional numpy indexing is much faster than df.loc)
+    groups = df.groupby(group_col, sort=False).indices if group_col in df.columns else {None: np.arange(len(df))}
+    for col in cols:
+        values = df[col].to_numpy(dtype=float, copy=True)
+        for pos in groups.values():
+            values[pos] = butter_filter(values[pos], rate_hz, cutoff, kind, order)
+        df[col] = values
     return df
 
 

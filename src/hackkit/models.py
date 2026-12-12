@@ -126,7 +126,8 @@ def get_param_grids(task: str = "classification") -> dict[str, dict[str, list]]:
             **common,
             "logreg": logreg_strength_grid(),
             "svc_rbf": {"model__C": [0.1, 1, 10, 100], "model__gamma": ["scale", 0.01, 0.1]},
-            "lda": {"model__solver": ["svd"]},
+            # shrinkage regularises the class covariance estimate (helps with many correlated features)
+            "lda": {"model__solver": ["lsqr"], "model__shrinkage": [None, "auto", 0.1, 0.5]},
             "gnb": {"model__var_smoothing": [1e-9, 1e-6, 1e-3]},
         }
     return {

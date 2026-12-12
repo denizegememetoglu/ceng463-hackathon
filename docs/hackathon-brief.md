@@ -1,5 +1,7 @@
 # Hackathon brief (one page)
 
+Night-before summary: [cram-sheet.md](cram-sheet.md). Day-by-day preparation until 21 Dec (and between the two hackathons): [study-plan.md](study-plan.md).
+
 Source of truth: [00-announcement.md](00-announcement.md), a verbatim copy of the Teams post by Prof. Aytuğ Onan (11 Dec 2026). If this page and the announcement disagree, the announcement wins. Challenge-specific completion criteria are announced only at the start of each session.
 
 ## Dates and format
