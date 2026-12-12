@@ -102,9 +102,15 @@ Standard library only, so it also runs with a plain `python3`.
 
 ## Using hackkit in Google Colab
 
-The repo is private and `pyproject.toml` requires Python 3.13, so `pip install git+...` does not work
-in Colab (no token in notebooks, and Colab's Python is older). Upload a zip of `src/hackkit` instead;
-the code itself runs on Python 3.10+ (syntax-checked with `ast.parse(..., feature_version=(3, 10))`).
+Do not `pip install` the repo in Colab: it is private (no token in notebooks), and pip would upgrade
+Colab's numpy/pandas/scikit-learn to the versions pinned in `pyproject.toml`. Upload a zip of `src/hackkit`
+instead; the code runs on Python 3.10+ (syntax-checked with `ast.parse(..., feature_version=(3, 10))`).
+
+Checked on 12 Dec 2026 against Colab's exact runtime versions (from `googlecolab/backend-info`: Python 3.13,
+numpy 2.4.6, pandas 2.2.3, scipy 1.16.3, scikit-learn 1.6.1, matplotlib 3.10.0, seaborn 0.13.2,
+lightgbm 4.6.0) in a throwaway local env: the smoke test passes and all five notebooks run end to end
+as scripts (00: 4 s, 01: 36 s, 02: 135 s, 03: 30 s, 04: 10 s with n_jobs=2 on this laptop). The
+upload cell itself has not been tried in a real Colab session yet.
 
 1. On the laptop, from the repo root (once, and again after any change to `src/hackkit`):
 
@@ -132,7 +138,7 @@ the code itself runs on Python 3.10+ (syntax-checked with `ast.parse(..., featur
 
 Colab normally ships numpy, pandas, scipy, scikit-learn, matplotlib and seaborn (check with `00_env_check`;
 LightGBM is optional, openpyxl is only needed for `.xlsx`). The code is written for pandas 2.2+ and 3.x
-(tested here only with pandas 3.1) and the logistic-regression grid adapts to the scikit-learn version
+(tested with pandas 3.1 locally and 2.2.3 in the Colab-version check above) and the logistic-regression grid adapts to the scikit-learn version
 (1.10 deprecated `C` in favour of `alpha`). Free Colab usually gives 2 CPU cores, so expect the heavy cells to take
 about twice as long as on a 4-core laptop.
 
